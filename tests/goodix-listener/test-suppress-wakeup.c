@@ -61,10 +61,10 @@ gpiod_line_request_read_edge_events (struct gpiod_line_request *request,
 }
 
 guint8 *
-gdix51c0_spi_read_typed (FpDevice *dev, int fd, guint8 *type, gsize *len, GError **error)
+gdix51c0_spi_peek_packet (int spi_fd, guint8 *type, gsize *len, GError **error)
 {
   guint8 *packet = g_malloc (1);
-  (void) dev; (void) fd; (void) error;
+  (void) spi_fd; (void) error;
   g_mutex_lock (&lock);
   spi_reads++;
   irq_high = FALSE;
@@ -103,6 +103,7 @@ main (void)
   gsize len = 0;
   uint64_t edge = 1;
 
+  g_setenv ("GDIX51C0_LISTENER_POLL", "0", TRUE);
   irq_fd = eventfd (0, EFD_CLOEXEC);
   g_assert_cmpint (irq_fd, >=, 0);
   listener = gdix51c0_listener_new (NULL, -1, NULL, 0, NULL, &error);
