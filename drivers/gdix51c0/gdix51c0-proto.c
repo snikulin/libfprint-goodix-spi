@@ -474,7 +474,7 @@ gdix51c0_irq_poll_peek (const char *label, gint64 waited_usec)
   if (!gdix51c0_tune_cached ("GDIX51C0_SYNC_POLL", 1, &enabled))
     return FALSE;
   if (waited_usec < gdix51c0_tune_cached ("GDIX51C0_SYNC_POLL_MIN_WAIT_US",
-                                          20000, &min_wait))
+                                          150000, &min_wait))
     return FALSE;
 
   g_mutex_lock (&irq_poll_lock);
@@ -576,7 +576,10 @@ gdix51c0_irq_wait (struct gpiod_line_request *irq_req,
     }
 
   if ((value == GPIOD_LINE_VALUE_ACTIVE) == target_high)
-    return TRUE;
+    {
+      gdix51c0_irq_drain (irq_req, event_buf);
+      return TRUE;
+    }
 
   for (;;)
     {
@@ -601,7 +604,10 @@ gdix51c0_irq_wait (struct gpiod_line_request *irq_req,
         {
           value = gpiod_line_request_get_value (irq_req, irq_offset);
           if (value >= 0 && (value == GPIOD_LINE_VALUE_ACTIVE) == target_high)
-            return TRUE;
+            {
+              gdix51c0_irq_drain (irq_req, event_buf);
+              return TRUE;
+            }
 
           /* Not during the post-reset boot pulse: keep the bus quiet then. */
           if (target_high && !g_str_has_prefix (label, "boot") &&
@@ -641,7 +647,10 @@ gdix51c0_irq_wait (struct gpiod_line_request *irq_req,
         }
 
       if ((value == GPIOD_LINE_VALUE_ACTIVE) == target_high)
-        return TRUE;
+        {
+          gdix51c0_irq_drain (irq_req, event_buf);
+          return TRUE;
+        }
     }
 
   value = gpiod_line_request_get_value (irq_req, irq_offset);

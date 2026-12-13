@@ -49,6 +49,10 @@ gdix51c0_bio_write (BIO *b, const char *buf, int len)
   GError *error = NULL;
 
   BIO_clear_retry_flags (b);
+  /* Space SPI write and purge stale edges left by bio_read() so the next
+   * TLS read cannot pop an old rising edge before the MCU replies. */
+  g_usleep (1000);
+  gdix51c0_irq_drain (tls->irq_req, tls->irq_events);
   if (!gdix51c0_spi_write (tls->dev, tls->spi_fd, GDIX51C0_PKT_READ /* 0xb0 */,
                         (const guint8 *) buf, (gsize) len, &error))
     {

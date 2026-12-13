@@ -50,7 +50,9 @@ struct Gdix51c0Listener
   GThread *thread;
   gint     stop_requested;  /* atomic */
   gint     awaiting;        /* atomic: callers blocked in listener_await */
+  gint64   await_started_us; /* under dispatch_lock */
   gint64   peek_holdoff_until_us; /* under dispatch_lock: no bus peeks before this */
+  gint     suppress_after_ack; /* atomic: arm suppress upon next 0xb0 ACK dispatch */
   gint     suppress;        /* atomic: when set, the listener does NO SPI reads.
                              * Used during image capture so we stay silent on the
                              * bus (like Windows) while the sensor reads out the
@@ -185,6 +187,10 @@ listener_dispatch (Gdix51c0Listener *self,
     }
 #endif
 
+  if (kind == GDIX51C0_PKT_READ &&
+      g_atomic_int_compare_and_exchange (&self->suppress_after_ack, 1, 0))
+    g_atomic_int_set (&self->suppress, 1);
+
   g_mutex_lock (&self->dispatch_lock);
   listener_enqueue_locked (self, kind, payload, n);
   g_cond_broadcast (&self->cond);
@@ -266,21 +272,30 @@ listener_drain_irq_high (Gdix51c0Listener *self)
     }
 }
 
-/* Some GDIX51C0 boards leave a reply ready on the SPI bus without asserting
- * IRQ.  While somebody is blocked in gdix51c0_listener_await, peek the bus
- * every few milliseconds when IRQ is low.  An idle bus answers with all-zero
- * or all-FF headers, which the peek ignores. */
-static void
-listener_speculative_read (Gdix51c0Listener *self)
+static gboolean
+listener_poll_enabled (void)
 {
   static int enabled = -1;
 
   if (enabled < 0)
     {
       const char *v = g_getenv ("GDIX51C0_LISTENER_POLL");
-      enabled = (v && g_strcmp0 (v, "0") == 0) ? 0 : 1;
+      enabled = (v && *v && g_ascii_strtoll (v, NULL, 0) != 0) ? 1 : 0;
     }
-  if (!enabled)
+
+  return enabled != 0;
+}
+
+/* Some GDIX51C0 boards leave a reply ready on the SPI bus without asserting
+ * IRQ.  While somebody is blocked in gdix51c0_listener_await and speculative
+ * polling is opted into, peek the bus every few milliseconds when IRQ is low.
+ * An idle bus answers with all-zero or all-FF headers, which the peek ignores. */
+static void
+listener_speculative_read (Gdix51c0Listener *self)
+{
+  static gint64 min_wait = -1;
+
+  if (!listener_poll_enabled ())
     return;
 
   if (g_atomic_int_get (&self->stop_requested) ||
@@ -288,11 +303,20 @@ listener_speculative_read (Gdix51c0Listener *self)
       g_atomic_int_get (&self->awaiting) <= 0)
     return;
 
+  if (min_wait < 0)
+    {
+      const char *v = g_getenv ("GDIX51C0_LISTENER_POLL_MIN_WAIT_US");
+      gint64 parsed = (v && *v) ? g_ascii_strtoll (v, NULL, 0) : 150000;
+      min_wait = parsed > 0 ? parsed : 0;
+    }
+
   g_mutex_lock (&self->dispatch_lock);
   gint64 holdoff = self->peek_holdoff_until_us;
+  gint64 await_started = self->await_started_us;
   g_mutex_unlock (&self->dispatch_lock);
-  if (g_get_monotonic_time () < holdoff)
-    return;   /* capture readout window: no bus traffic unless IRQ says ready */
+  gint64 now = g_get_monotonic_time ();
+  if (now < holdoff || (await_started > 0 && now - await_started < min_wait))
+    return;   /* capture readout window or initial command turnaround */
 
   if (gpiod_line_request_get_value (self->irq_req, self->irq_offset) ==
       GPIOD_LINE_VALUE_ACTIVE)
@@ -362,9 +386,10 @@ listener_thread_main (gpointer user_data)
 
   while (!g_atomic_int_get (&self->stop_requested))
     {
-      /* Block indefinitely when idle; poll the bus every 3 ms while a
-       * caller waits for a reply (IRQ-low fallback, see above). */
-      int timeout_ms = g_atomic_int_get (&self->awaiting) > 0 ? 3 : -1;
+      /* Block indefinitely when idle (or when speculative polling is off);
+       * poll every 10 ms while a caller waits and LISTENER_POLL is enabled. */
+      int timeout_ms = (listener_poll_enabled () &&
+                        g_atomic_int_get (&self->awaiting) > 0) ? 10 : -1;
       int ready = poll (poll_fds, G_N_ELEMENTS (poll_fds), timeout_ms);
 
       if (g_atomic_int_get (&self->stop_requested))
@@ -544,6 +569,14 @@ gdix51c0_listener_set_suppress (Gdix51c0Listener *self, gboolean on)
     g_atomic_int_set (&self->suppress, 1);
   else if (g_atomic_int_compare_and_exchange (&self->suppress, 1, 0))
     listener_wake (self);
+}
+
+void
+gdix51c0_listener_arm_suppress_after_ack (Gdix51c0Listener *self, gboolean on)
+{
+  if (!self)
+    return;
+  g_atomic_int_set (&self->suppress_after_ack, on ? 1 : 0);
 }
 
 void
@@ -794,6 +827,10 @@ gdix51c0_listener_await (Gdix51c0Listener *self,
                          GError          **error)
 {
   guint8 *data;
+
+  g_mutex_lock (&self->dispatch_lock);
+  self->await_started_us = g_get_monotonic_time ();
+  g_mutex_unlock (&self->dispatch_lock);
 
   g_atomic_int_inc (&self->awaiting);
   /* Kick the listener out of its indefinite poll so it starts the IRQ-low

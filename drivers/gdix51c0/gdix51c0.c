@@ -3389,26 +3389,32 @@ gdix51c0_capture_image_raw (FpiDeviceGdix51c0 *self,
        * SEND, not what we receive in the response payload. */
       gdix51c0_listener_drain_cmd (self->listener, 0x17);
 
+      /* Hold off speculative bus peeks during img-setmode ACK wait and arm
+       * atomic suppression so the listener stops reading immediately when the
+       * 0xb0 ACK is dispatched, before analog readout can be disturbed. */
+      gdix51c0_listener_hold_peeks (self->listener, 500 * 1000);
+      gdix51c0_listener_arm_suppress_after_ack (self->listener, TRUE);
+
       if (!gdix51c0_listener_send_ack (self->listener,
                                        img_setmode, sizeof (img_setmode),
                                        "img-setmode", &local_error))
         {
+          gdix51c0_listener_arm_suppress_after_ack (self->listener, FALSE);
+          gdix51c0_listener_set_suppress (self->listener, FALSE);
           g_propagate_error (error, g_steal_pointer (&local_error));
           return NULL;
         }
 
-      /* The sensor now reads the array into its buffer over ~73 ms and only
-       * then signals the image is ready.  Windows sits completely silent on
-       * the SPI bus during this window; our async listener otherwise keeps
-       * polling the bus (spi_read_typed even retries on idle), and that traffic
-       * chops the analog readout at a fixed row — the 0x0b78 "row-31 cliff".
-       * Suppress ALL listener SPI access for the readout duration, then release
-       * it and wake the listener to check for a pending frame. */
+      /* The sensor now reads the array into its buffer and only then signals
+       * the image is ready.  Windows sits completely silent on the SPI bus
+       * during this window; keep suppression active through settle_ms, then
+       * release it with peek holdoff to check for the pending frame. */
       {
         int settle_val = gdix51c0_env_int ("GDIX51C0_CAPTURE_SETTLE_MS", 120);
-        int holdoff_val = gdix51c0_env_int ("GDIX51C0_CAPTURE_PEEK_HOLDOFF_MS", 40);
+        int holdoff_val = gdix51c0_env_int ("GDIX51C0_CAPTURE_PEEK_HOLDOFF_MS", 80);
         guint settle_ms = settle_val > 0 ? (guint) settle_val : 0;
         guint peek_holdoff_ms = holdoff_val > 0 ? (guint) holdoff_val : 0;
+        gdix51c0_listener_arm_suppress_after_ack (self->listener, FALSE);
         gdix51c0_listener_set_suppress (self->listener, TRUE);
         g_usleep ((gulong) settle_ms * 1000);
         gdix51c0_listener_hold_peeks (self->listener, peek_holdoff_ms * 1000);

@@ -63,6 +63,11 @@ void gdix51c0_listener_drain_cmd (Gdix51c0Listener *self, guint8 cmd);
  * bus silent during an image capture readout. */
 void gdix51c0_listener_set_suppress (Gdix51c0Listener *self, gboolean on);
 
+/* Arm one-shot suppression triggered atomically when the listener dispatches
+ * the next 0xb0 ACK packet, eliminating the wakeup race before image readout. */
+void gdix51c0_listener_arm_suppress_after_ack (Gdix51c0Listener *self,
+                                               gboolean          on);
+
 /* Do not peek the bus (IRQ-low fallback) for @usec from now; IRQ-high
  * reads still happen.  Used after an image setmode so the sensor's readout
  * is not disturbed while a frame that does raise IRQ is still read at once. */
