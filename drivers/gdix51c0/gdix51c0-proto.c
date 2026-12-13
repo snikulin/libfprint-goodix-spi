@@ -1140,11 +1140,32 @@ gdix51c0_provision_psk (Gdix51c0Bus *bus,
   pkt = gdix51c0_make_payload_packet (0xe0, data, data_len, &pkt_len);
 
   fp_info ("gdix51c0: provisioning PSK WB -> MCU 0xbb010003 (%zu B)", data_len);
-  if (!gdix51c0_cmd_ack_resp (bus, pkt, pkt_len, "provision-psk-write", error))
+  if (!verify)
+    return gdix51c0_cmd_ack_resp (bus, pkt, pkt_len, "provision-psk-write", error);
+
+  /* On the MateBook X Pro MRGF-XX, the MCU acknowledges 0xe0 and
+   * commits the key, but the second IRQ can yield an idle header.
+   * Do not replay a flash write just because this reply was lost.
+   * Require the ACK, consume the reply if available and always prove
+   * the write through the independent digest read below. */
+  if (!gdix51c0_cmd_send_and_ack (bus, pkt, pkt_len, FALSE,
+                                  "provision-psk-write", error))
     return FALSE;
 
-  if (!verify)
-    return TRUE;
+  gdix51c0_irq_wait (bus->irq_req, bus->irq_events, FALSE, bus->irq_offset,
+                     100000, "provision-psk-ack-fall", NULL);
+  if (gdix51c0_irq_wait (bus->irq_req, bus->irq_events, TRUE, bus->irq_offset,
+                         1500000, "provision-psk-response", NULL))
+    {
+      g_autoptr(GError) reply_error = NULL;
+
+      if (!gdix51c0_read_and_drop (bus, 0xe0, "provision-psk-write", &reply_error))
+        fp_dbg ("gdix51c0: verifying write after missing reply: %s",
+                reply_error ? reply_error->message : "unknown error");
+      gdix51c0_irq_wait (bus->irq_req, bus->irq_events, FALSE, bus->irq_offset,
+                         100000, "provision-psk-response-fall", NULL);
+    }
+  g_usleep (350000);
 
   /* Read back 0xbb020003 and compare to SHA-256(WB). */
   {
