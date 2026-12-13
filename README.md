@@ -9,23 +9,22 @@ An out-of-tree libfprint project for Goodix host-processing fingerprint sensors 
 </p>
 
 <p align="center">
-<a href="https://github.com/berkekbgz/libfprint-goodix-spi/actions/workflows/ci.yml"><img src="https://github.com/berkekbgz/libfprint-goodix-spi/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/berkekbgz/libfprint-goodix-spi/actions/workflows/ci.yml"><img src="https://github.com/berkekbgz/libfprint-goodix-spi/actions/workflows/ci.yml/badge.svg?label=upstream%20CI" alt="Upstream CI"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPL--2.1--or--later-blue.svg" alt="License: LGPL-2.1-or-later"></a>
 <img src="https://img.shields.io/badge/status-pre--release-orange.svg" alt="Status: pre-release">
 </p>
 
 <br>
 
-> Project is built with AI assistance, but everything validated byte for byte with official driver.\
-> Took me too much time and too many tokens.
-> Any support would be much appreciated.\
-> Thank you!
+This fork of [Berke Kabagöz's Goodix SPI driver](https://github.com/berkekbgz/libfprint-goodix-spi)
+adds support for the Huawei MateBook X Pro MRGF-XX. See the
+[board notes](docs/MRGF-XX.md) for pairing, capture timing and testing.
 
 <br>
 
 ## Supported devices
 
-- Goodix GDIX51C0 <sup>* tested on Huawei Matebook 16s</sup>
+- Goodix GDIX51C0 on Huawei MateBook 16s (upstream) and MateBook X Pro MRGF-XX (this fork).
 
 > [!NOTE]\
 > For details, see the [support matrix](docs/SUPPORTED_DEVICES.md)
@@ -33,12 +32,10 @@ An out-of-tree libfprint project for Goodix host-processing fingerprint sensors 
 
 ## Known limitations
 
-- This is a pre-release. The driver has only been hardware-tested on the
-  machine listed above, and packaging or integration details may still change.
+- This is a pre-release. Packaging and integration details may still change.
   The driver id, storage paths, and enrolled-print format are treated as stable.
-- GDIX51C0 is currently the only supported sensor and has been hardware-tested
-  on a Huawei MateBook 16s.
-- The default GPIO lines match the tested machine. Other laptops using the same
+- GDIX51C0 is currently the only supported sensor.
+- The default GPIO lines match both tested machines. Other laptops using the same
   sensor may require the `GDIX51C0_GPIOCHIP`, `GDIX51C0_IRQ_LINE`, and
   `GDIX51C0_RESET_LINE` overrides.
 - The sensor must be exposed through Linux spidev; this project does not install
@@ -90,8 +87,10 @@ The installer:
 > The default installation patches fprintd so successful adaptive
 > `templateStudy` updates are saved to disk and the sensor can initialize in
 > the background. The current Chicago template can retain up to 50 captures.
-> Use `./install.sh --without-fprintd` to keep the distribution fprintd; this
-> disables both persistence of learning updates and background warm sessions.
+> Use `./install.sh --adaptive-only` for local learning with on-demand
+> sensor access and the normal daemon idle timeout.
+> Use `./install.sh --without-fprintd` to keep the distribution fprintd
+> and disable both persistent learning and background warm sessions.
 
 <br>
 

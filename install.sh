@@ -15,6 +15,7 @@ FPRINTD_INSTALL_DIR="${FPRINTD_INSTALL_DIR:-$PROJECT_INSTALL_ROOT/fprintd}"
 STATE_DIR="${GOODIX_SPI_STATE_DIR:-/var/lib/$PROJECT_ID}"
 MANIFEST_FILE="${GOODIX_SPI_INSTALL_MANIFEST:-$STATE_DIR/install.manifest}"
 INSTALL_ADAPTIVE_FPRINTD="${INSTALL_ADAPTIVE_FPRINTD:-yes}"
+KEEP_WARM="${GOODIX_SPI_KEEP_WARM:-1}"
 FPRINTD_DROPIN_DIR="${FPRINTD_DROPIN_DIR:-/etc/systemd/system/fprintd.service.d}"
 FPRINTD_DROPIN="${GOODIX_SPI_LIBFPRINT_DROPIN:-$FPRINTD_DROPIN_DIR/20-goodix-spi-libfprint.conf}"
 FPRINTD_ADAPTIVE_DROPIN="${GOODIX_SPI_FPRINTD_DROPIN:-$FPRINTD_DROPIN_DIR/30-goodix-spi-adaptive.conf}"
@@ -35,6 +36,7 @@ usage() {
   printf '  --check                 run preflight checks without changing the system\n'
   printf '  --skip-hardware-check   allow packaging/building without attached hardware\n'
   printf '  --with-fprintd          install adaptive and warm-session fprintd (default)\n'
+  printf '  --adaptive-only         persist learned updates with on-demand fprintd\n'
   printf '  --without-fprintd       keep the distro fprintd executable\n'
   printf '\nWithout a source path, the pinned upstream source is fetched into the cache.\n'
   printf 'Set GOODIX_SPI_DEBUG=1 only when verbose libfprint diagnostics are needed.\n'
@@ -150,6 +152,11 @@ preflight() {
     require_command sudo || failed=1
   fi
   [ "$failed" -eq 0 ] || return 1
+
+  case "$KEEP_WARM" in
+    0|1) ;;
+    *) printf 'Error: GOODIX_SPI_KEEP_WARM must be 0 or 1.\n' >&2; return 1 ;;
+  esac
 
   case "$ENABLE_DEBUG" in
     0|1) ;;
@@ -284,7 +291,8 @@ while [ "$#" -gt 0 ]; do
     -h|--help) usage; exit 0 ;;
     --check) CHECK_ONLY=1 ;;
     --skip-hardware-check) SKIP_HARDWARE_CHECK=1 ;;
-    --with-fprintd) INSTALL_ADAPTIVE_FPRINTD=yes ;;
+    --with-fprintd) INSTALL_ADAPTIVE_FPRINTD=yes; KEEP_WARM=1 ;;
+    --adaptive-only) INSTALL_ADAPTIVE_FPRINTD=yes; KEEP_WARM=0 ;;
     --without-fprintd) INSTALL_ADAPTIVE_FPRINTD=no ;;
     --)
       shift
@@ -394,6 +402,7 @@ install_owned_file "$BUILT_UDEV_RULE" "$UDEV_RULE_DST" 0644
 
 if [ "$INSTALL_ADAPTIVE_FPRINTD" -eq 1 ]; then
   FPRINTD_RESTART=0 \
+  GOODIX_SPI_KEEP_WARM="$KEEP_WARM" \
   LIBFPRINT_BUILD="$BUILDDIR" \
   LIBFPRINT_INSTALL_DIR="$INSTALL_DIR" \
   FPRINTD_INSTALL_DIR="$FPRINTD_INSTALL_DIR" \

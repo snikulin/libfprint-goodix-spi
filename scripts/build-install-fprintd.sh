@@ -16,6 +16,7 @@ LIBFPRINT_INSTALL_DIR="${LIBFPRINT_INSTALL_DIR:-$PROJECT_INSTALL_ROOT/libfprint}
 DROPIN_DIR="${FPRINTD_DROPIN_DIR:-/etc/systemd/system/fprintd.service.d}"
 DROPIN="${FPRINTD_DROPIN:-$DROPIN_DIR/30-goodix-spi-adaptive.conf}"
 RESTART="${FPRINTD_RESTART:-1}"
+KEEP_WARM="${GOODIX_SPI_KEEP_WARM:-1}"
 
 run_root() {
   if [ "${EUID:-$(id -u)}" -eq 0 ]; then "$@"; else sudo "$@"; fi
@@ -25,6 +26,10 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   printf 'Usage: %s [path/to/fprintd-source]\n' "$0"
   exit 0
 fi
+case "$KEEP_WARM" in
+  0|1) ;;
+  *) printf 'Error: GOODIX_SPI_KEEP_WARM must be 0 or 1.\n' >&2; exit 2 ;;
+esac
 [ "$#" -le 1 ] || { printf 'Usage: %s [path/to/fprintd-source]\n' "$0" >&2; exit 2; }
 
 if [ -z "$SOURCE_DIR" ]; then
@@ -75,10 +80,16 @@ trap 'rm -f "$DROPIN_TMP"' EXIT
   printf '%s\n' "$OWNED_MARKER"
   printf '[Service]\n'
   printf 'ExecStart=\n'
-  printf 'ExecStart=%s/fprintd --no-timeout\n' "$INSTALL_DIR"
   printf 'Environment=LD_LIBRARY_PATH=%s\n' "$LIBFPRINT_INSTALL_DIR"
-  printf 'Environment=FPRINTD_KEEP_WARM_DRIVERS=gdix51c0\n'
-  printf 'Environment=GDIX51C0_WARM_SESSION=1\n'
+  printf 'UMask=0077\n'
+  if [ "$KEEP_WARM" = 1 ]; then
+    printf 'ExecStart=%s/fprintd --no-timeout\n' "$INSTALL_DIR"
+    printf 'Environment=FPRINTD_KEEP_WARM_DRIVERS=gdix51c0\n'
+    printf 'Environment=GDIX51C0_WARM_SESSION=1\n'
+  else
+    printf 'ExecStart=%s/fprintd\n' "$INSTALL_DIR"
+    printf 'UnsetEnvironment=FPRINTD_KEEP_WARM_DRIVERS GDIX51C0_WARM_SESSION\n'
+  fi
 } > "$DROPIN_TMP"
 
 run_root install -d "$INSTALL_DIR" "$DROPIN_DIR"
