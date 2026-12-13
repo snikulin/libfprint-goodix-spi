@@ -284,8 +284,8 @@ listener_thread_main (gpointer user_data)
           uint64_t wake_count;
 
           (void) read (self->wake_fd, &wake_count, sizeof (wake_count));
-          poll_fds[1].revents = 0;
-          continue;
+          /* A capture can finish while SPI reads are suppressed. Fall
+           * through to the level check even without a new GPIO edge. */
         }
 
       if (poll_fds[0].revents & POLLIN)
@@ -431,7 +431,18 @@ gdix51c0_listener_set_suppress (Gdix51c0Listener *self, gboolean on)
 {
   if (!self)
     return;
-  g_atomic_int_set (&self->suppress, on ? 1 : 0);
+  if (on)
+    g_atomic_int_set (&self->suppress, 1);
+  else if (g_atomic_int_compare_and_exchange (&self->suppress, 1, 0))
+    {
+      /* poll() may already have consumed the only rising edge. */
+      int rc;
+      do
+        rc = eventfd_write (self->wake_fd, 1);
+      while (rc < 0 && errno == EINTR);
+      if (rc < 0 && errno != EAGAIN)
+        fp_warn ("gdix51c0: could not wake listener: %s", g_strerror (errno));
+    }
 }
 
 static gboolean

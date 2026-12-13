@@ -3355,12 +3355,12 @@ gdix51c0_capture_image_raw (FpiDeviceGdix51c0 *self,
     fp_warn ("gdix51c0: T0 armed one-shot image-data-exhaustion injection");
 #endif
 
-  /* Empirically required caller-level gap between the asynchronous FDT-down
-   * event and the initial image setmode.  OnRetryCaptureIMG instead submits
-   * 0x20 immediately after its synchronous FDT-manual result; the transport's
-   * own official 1 ms delay remains in both paths. */
+  /* FDT-down can fire before the fingertip has settled on the small
+   * power-button sensor. Give the first contact frame another 30 ms.
+   * Keep the original gap for calibration and submit retries immediately
+   * after the synchronous FDT-manual result. */
   if (!retry_image)
-    g_usleep (10000);
+    g_usleep (cmd == GDIX51C0_CMD_IMAGE_T1 ? 40000 : 10000);
 
   for (guint attempt = 1; attempt <= 2; attempt++)
     {
@@ -3391,7 +3391,7 @@ gdix51c0_capture_image_raw (FpiDeviceGdix51c0 *self,
        * polling the bus (spi_read_typed even retries on idle), and that traffic
        * chops the analog readout at a fixed row — the 0x0b78 "row-31 cliff".
        * Suppress ALL listener SPI access for the readout duration, then release
-       * it so the finished image is picked up on the next poll. */
+       * it and wake the listener to check for a pending frame. */
       {
         guint settle_ms = (guint) GDIX51C0_DEV_ENV_INT (
           "GDIX51C0_CAPTURE_SETTLE_MS", 80);
