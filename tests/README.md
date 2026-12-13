@@ -10,6 +10,9 @@ libfprint checkout inside this repository.
   Goodix implementations prove identical behavior.
 - `goodix-chicago/` validates the GDIX51C0 Chicago calibration, preprocessing,
   feature, enrollment, matcher, BIR, and template layers.
+- `goodix-listener/` tests the real listener with a simulated GPIO edge.
+  It checks that an image-ready interrupt during the quiet window leads to
+  exactly one SPI read after release, even without another edge.
 
 After configuring libfprint, run every test registered in the `goodix-spi`
 Meson suite with:

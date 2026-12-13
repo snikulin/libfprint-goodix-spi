@@ -84,3 +84,19 @@ foreach test_name, test_sources: goodix_out_of_tree_tests
         env: envs,
     )
 endforeach
+
+if 'gdix51c0' in drivers
+    # Link the listener directly so fake GPIO and SPI functions can exercise it
+    # without the device. Only the test executable intercepts poll().
+    listener_test = executable('test-goodix-listener',
+        sources: [
+            'goodix-listener/test-suppress-wakeup.c',
+            '../../libfprint/drivers/gdix51c0/gdix51c0-listener.c',
+        ],
+        dependencies: [libfprint_private_dep, gpiod_dep],
+        include_directories: include_directories('../../libfprint/drivers/gdix51c0'),
+        link_args: ['-Wl,--wrap=poll'],
+        c_args: common_cflags,
+    )
+    test('goodix-listener', listener_test, suite: ['unit-tests', 'goodix-spi'], env: envs)
+endif

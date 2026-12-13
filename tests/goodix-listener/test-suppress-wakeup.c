@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+/* Copyright (C) 2026 Sergey Nikulin */
 /* Exercise the real listener with an eventfd in place of the GPIO request. */
 #include <poll.h>
 #include <sys/eventfd.h>
@@ -14,6 +15,8 @@ static gboolean irq_high, edge_consumed;
 static unsigned int poll_entries, spi_reads;
 
 int __real_poll (struct pollfd *, nfds_t, int);
+int __wrap_poll (struct pollfd *, nfds_t, int);
+
 int
 __wrap_poll (struct pollfd *fds, nfds_t count, int timeout)
 {
@@ -73,7 +76,7 @@ gdix51c0_spi_read_typed (FpDevice *dev, int fd, guint8 *type, gsize *len, GError
   return packet;
 }
 
-gboolean
+G_GNUC_NORETURN gboolean
 gdix51c0_spi_write (FpDevice *dev, int fd, guint8 type, const guint8 *payload,
                     gsize len, GError **error)
 {
@@ -126,6 +129,7 @@ main (void)
   g_assert_cmpuint (packet[0], ==, 0x32);
   g_free (packet);
   gdix51c0_listener_free (listener);
+  g_assert_cmpuint (spi_reads, ==, 1);
   close (irq_fd);
   return 0;
 }
