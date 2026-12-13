@@ -18,7 +18,8 @@ if git -C "$SOURCE_DIR" apply --check "$PATCH_FILE" 2>/dev/null; then
   printf 'Applied Goodix SPI fprintd patch to %s\n' "$SOURCE_DIR"
 elif grep -q 'verify_print_snapshots' "$SOURCE_DIR/src/device.c" &&
      grep -q 'save_changed_verify_print' "$SOURCE_DIR/src/device.c" &&
-     grep -q 'FPRINTD_KEEP_WARM_DRIVERS' "$SOURCE_DIR/src/device.c"; then
+     grep -q 'FPRINTD_KEEP_WARM_DRIVERS' "$SOURCE_DIR/src/device.c" &&
+     grep -q 'abandoned_open_close_cb' "$SOURCE_DIR/src/device.c"; then
   printf 'Goodix SPI fprintd patch is already applied in %s\n' "$SOURCE_DIR"
 else
   printf 'Error: patch does not apply cleanly to %s.\n' "$SOURCE_DIR" >&2

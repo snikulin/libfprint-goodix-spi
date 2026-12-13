@@ -49,11 +49,17 @@ Keep password access available.
   empty header for the next packet. After the ACK the driver checks the
   stored digest before accepting the pairing. This avoids repeating a
   flash write solely because the second reply was missing.
-- The first contact frame waits 40 ms after touch detection. Calibration
-  and retry delays stay unchanged. The listener rechecks the IRQ level
-  after the 80 ms quiet window, including when it consumed the rising
-  edge during readout. Match thresholds and the capture budget are unchanged.
-- The on-demand mode was tested with an existing enrollment. Eligible
-  matches updated the local template. A rejected finger left the template
-  unchanged, and the service exited after 30 seconds of inactivity.
-  The small hardware sample does not establish a change in error rates.
+- SPI transactions follow host-side pacing at 10 MHz (10 ms gap between
+  header and payload writes, 1.5 ms gap after read headers, and up to
+  6 idle header retries), and stale `gpiod` edge events are drained on
+  level waits and across `gdix51c0_bio_write` during the TLS handshake.
+- The first contact frame waits 40 ms after touch detection. During
+  capture, listener suppression arms atomically when the `0xb0` setmode
+  ACK is dispatched and stays active through a 120 ms quiet window,
+  followed by an 80 ms speculative peek holdoff. Speculative polling
+  is opt-in (`GDIX51C0_LISTENER_POLL=1`) with a 150 ms minimum wait.
+- In `--adaptive-only` mode, the patched `fprintd` also includes the
+  abandoned-claim `open` guard so a vanishing client does not stall
+  subsequent claims. Eligible matches update the local template, a
+  rejected finger leaves it unchanged, and the service exits after 30
+  seconds of inactivity.

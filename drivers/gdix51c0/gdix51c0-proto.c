@@ -75,7 +75,7 @@ gdix51c0_make_payload_packet (guint8 type, const guint8 *data, gsize data_len,
  *   GDIX51C0_WRITE_GAP_US         header -> payload write gap (default 10000)
  *   GDIX51C0_READ_GAP_US          header -> payload read gap (default 1500)
  *   GDIX51C0_SYNC_POLL=0          disable the sync-path IRQ-low peek
- *   GDIX51C0_SYNC_POLL_MIN_WAIT_US quiet time before peeking (default 20000)
+ *   GDIX51C0_SYNC_POLL_MIN_WAIT_US quiet time before peeking (default 150000)
  *   GDIX51C0_CMD_SPACING_US       pre-send delay between commands (default 1000) */
 static int
 gdix51c0_tune_int (const char *name, int fallback)
