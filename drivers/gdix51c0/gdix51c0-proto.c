@@ -284,7 +284,7 @@ gdix51c0_spi_read_typed (FpDevice *dev, int spi_fd,
   gboolean saw_all_zero = FALSE;
   gboolean saw_all_ff = FALSE;
 
-  for (guint attempt = 0; attempt < 4; attempt++)
+  for (guint attempt = 0; attempt < 6; attempt++)
     {
       if (!gdix51c0_spi_xfer_read (spi_fd, hdr, sizeof (hdr), error))
         return NULL;
@@ -295,7 +295,7 @@ gdix51c0_spi_read_typed (FpDevice *dev, int spi_fd,
       if (!saw_all_zero && !saw_all_ff)
         break;
 
-      if (attempt + 1 == 4)
+      if (attempt + 1 == 6)
         break;
 
       fp_dbg ("gdix51c0: SPI read saw idle %s header, retrying",

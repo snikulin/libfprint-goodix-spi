@@ -3405,8 +3405,8 @@ gdix51c0_capture_image_raw (FpiDeviceGdix51c0 *self,
        * Suppress ALL listener SPI access for the readout duration, then release
        * it and wake the listener to check for a pending frame. */
       {
-        int settle_val = gdix51c0_env_int ("GDIX51C0_CAPTURE_SETTLE_MS", 60);
-        int holdoff_val = gdix51c0_env_int ("GDIX51C0_CAPTURE_PEEK_HOLDOFF_MS", 80);
+        int settle_val = gdix51c0_env_int ("GDIX51C0_CAPTURE_SETTLE_MS", 120);
+        int holdoff_val = gdix51c0_env_int ("GDIX51C0_CAPTURE_PEEK_HOLDOFF_MS", 40);
         guint settle_ms = settle_val > 0 ? (guint) settle_val : 0;
         guint peek_holdoff_ms = holdoff_val > 0 ? (guint) holdoff_val : 0;
         gdix51c0_listener_set_suppress (self->listener, TRUE);
